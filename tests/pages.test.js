@@ -10,7 +10,7 @@ test('Pages subdirectory serves every app asset and never serves local data or s
   await handler({url,method},res);return res;
  }
  const root=await request('/advent-calendar/');assert.equal(root.status,200);
- const html=root.bytes.toString();assert.ok(html.includes('src="./app.js"'));assert.ok(html.includes('href="./style.css"'));
+ const html=root.bytes.toString();assert.ok(html.includes('src="./app.js?v=20261203-share2"'));assert.ok(html.includes('href="./style.css"'));
  for(const path of publicFiles){assert.equal((await request('/advent-calendar/'+path)).status,200,path)}
  for(const path of ['.env','.data/santa.sqlite','.git/config','worklog/private.md','server/index.js','../package.json'])assert.equal((await request('/advent-calendar/'+path)).status,404,path);
  assert.equal((await request('/advent-calendar/app.js')).headers['Content-Type'],'text/javascript; charset=utf-8');

@@ -32,8 +32,8 @@ test('Pages client: create, edit, reload, share to isolated browser, unlock, dow
  await sender.click({type:'letter'});sender.input('coupon-title','우리의 작은 편지');sender.input('coupon-note','한글 편지 🤍\n다음 줄도 그대로.');await sender.submit('edit-form');assert.equal(sender.state().dirty,0);
  const reload=client({saved:sender.saved,initial:'https://sxyeonn.github.io/advent-calendar/#/progress'});await reload.ready;
  assert.equal(reload.state().data.coupons[1].note,'한글 편지 🤍\n다음 줄도 그대로.');
- assert.ok(reload.html().includes('data-action="send-gift"'));assert.ok(!reload.html().includes('선물 검토하기'));assert.ok(!reload.html().includes('받는 화면 미리보기'));assert.ok(!reload.html().includes('confirm-dialog'));
- await reload.click({action:'send-gift'});assert.equal(reload.state().data.status,'draft');const link=reload.state().shareInfo.url;assert.equal(reload.ctx.clipboard,link);
+ assert.ok(reload.html().includes('data-action="send-gift"'));assert.ok(!reload.html().includes('선물 검토하기'));assert.ok(reload.html().includes('data-go="calendar">미리보기'));assert.ok(!reload.html().includes('confirm-dialog'));
+ await reload.click({action:'send-gift'});assert.equal(reload.state().data.status,'draft');const link=reload.state().shareInfo.url;assert.equal(reload.ctx.document.querySelector('#share-dialog').open,true);assert.equal(reload.ctx.document.querySelector('#gift-url').value,link);
  assert.ok(link.startsWith('https://sxyeonn.github.io/advent-calendar/#gift/'));assert.ok(!reload.html().includes('비활성화'));
  await reload.click({action:'copy'});assert.equal(reload.ctx.clipboard,link);
  const receiver=client({initial:link});await receiver.ready;assert.equal(receiver.state().route,'calendar',receiver.state().saveError);
@@ -57,11 +57,19 @@ test('render user text safely and keep header navigation working',async()=>{
  assert.ok(sender.html().includes('&lt;img&gt;'));assert.ok(!sender.html().includes('<img>에게'));
 });
 
-test('send gift opens native sharing directly and cancellation stays on the workshop',async()=>{
+test('preview returns to workshop; send always shows a visible gift link before optional native sharing',async()=>{
  const sender=client();await sender.ready;await sender.click({action:'start'});await sender.submit('setup-form',{from:'산타',to:'너'});
+ assert.ok(sender.html().includes('data-go="calendar">미리보기'));
+ await sender.click({go:'calendar'});assert.equal(sender.state().route,'calendar');
+ await sender.click({open:'25'});assert.equal(sender.state().route,'open');await sender.click({go:'progress'});
  const shares=[];sender.ctx.navigator.share=async payload=>{shares.push(payload)};
- await sender.click({action:'send-gift'});assert.equal(shares.length,1);assert.equal(shares[0].url,sender.state().shareInfo.url);assert.equal(sender.state().route,'progress');
- assert.equal(sender.state().data.status,'draft');
- sender.ctx.navigator.share=async()=>{throw Object.assign(new Error('cancel'),{name:'AbortError'})};await sender.click({action:'send-gift'});assert.equal(sender.state().route,'progress');
+ await sender.click({action:'send-gift'});assert.equal(shares.length,0);
+ assert.equal(sender.ctx.document.querySelector('#share-dialog').open,true);
+ assert.equal(sender.ctx.document.querySelector('#gift-url').value,sender.state().shareInfo.url);
+ await sender.click({action:'copy'});assert.equal(sender.ctx.clipboard,sender.state().shareInfo.url);
+ await sender.click({action:'share-link'});assert.equal(shares.length,1);assert.equal(shares[0].url,sender.state().shareInfo.url);
+ sender.ctx.navigator.share=async()=>{throw Object.assign(new Error('cancel'),{name:'AbortError'})};await sender.click({action:'share-link'});
+ assert.equal(sender.ctx.document.querySelector('#share-dialog').open,true);
+ await sender.click({action:'close-share'});assert.equal(sender.ctx.document.querySelector('#share-dialog').open,false);
  await sender.click({edit:'1'});sender.input('coupon-title','보낸 뒤에도 수정');await sender.submit('edit-form');assert.equal(sender.state().data.coupons[0].title,'보낸 뒤에도 수정');assert.notEqual(sender.state().shareInfo.url,shares[0].url);
 });
