@@ -1,5 +1,6 @@
 // Gift contents travel in the URL fragment, never in a server request.
 import {COUPON_POOL} from './coupons.js';
+import {SHARE_CATALOG} from './share-catalog-v1.js';
 
 const MAX_BYTES=64000,MAX_TOKEN=60000;
 const badLink=()=>new Error('선물 링크가 올바르지 않거나 일부가 잘렸어요. 받은 링크 전체를 다시 열어주세요.');
@@ -28,10 +29,15 @@ async function readLimited(stream){
 export async function encodeGift(book){
   const clean=validateGift({v:1,id:book.id,year:book.year,from:book.from,to:book.to,
     gifts:book.gifts.map(g=>[g.id??null,g.type,g.title,g.note])});
-  let bytes=new TextEncoder().encode(JSON.stringify(clean)),format='n';
+  const compact=[2,clean.id,clean.year,clean.from,clean.to,clean.gifts.map(([id,type,title,note])=>{
+    const index=SHARE_CATALOG.findIndex(c=>c.id===id),base=SHARE_CATALOG[index];
+    if(base&&type==='coupon'&&title===base.title&&note===base.note)return index;
+    return [index,type==='letter'?1:0,base&&title===base.title?null:title,base&&note===base.note?null:note];
+  })];
+  let bytes=new TextEncoder().encode(JSON.stringify(compact)),format='n';
   if(bytes.length>MAX_BYTES)throw badLink();
   if(typeof CompressionStream!=='undefined'){
-    bytes=await readLimited(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')));format='z';
+    const compressed=await readLimited(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')));if(compressed.length<bytes.length){bytes=compressed;format='z'}
   }
   const token=format+'.'+base64(bytes);
   if(token.length>MAX_TOKEN)throw new Error('편지 내용이 길어 링크를 만들지 못했어요. 내용을 조금 줄여주세요.');
@@ -47,6 +53,16 @@ export async function decodeGift(token){
       bytes=await readLimited(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
     }
     if(bytes.length>MAX_BYTES)throw badLink();
-    return validateGift(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+    let value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if(Array.isArray(value)){
+      if(value.length!==6||value[0]!==2||!Array.isArray(value[5]))throw badLink();
+      value={v:1,id:value[1],year:value[2],from:value[3],to:value[4],gifts:value[5].map(entry=>{
+        if(Number.isInteger(entry)){const base=SHARE_CATALOG[entry];if(!base)throw badLink();return [base.id,'coupon',base.title,base.note]}
+        if(!Array.isArray(entry)||entry.length!==4||!Number.isInteger(entry[0])||entry[0]<-1||entry[0]>=SHARE_CATALOG.length||![0,1].includes(entry[1]))throw badLink();
+        const base=SHARE_CATALOG[entry[0]];
+        return [base?.id??null,entry[1]===1?'letter':'coupon',entry[2]===null?base?.title:entry[2],entry[3]===null?base?.note:entry[3]];
+      })};
+    }
+    return validateGift(value);
   }catch(e){if(e.message?.includes('최신 Safari'))throw e;throw badLink()}
 }

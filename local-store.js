@@ -1,5 +1,5 @@
 import {COUPON_POOL,COUPON_GROUPS} from './coupons.js';
-import {encodeGift,decodeGift} from './share-codec.js';
+import {encodeGift,decodeGift} from './share-codec.js?v=20261203-share3';
 
 export const BOOKS_KEY='advent-calendar.books.v1';
 export const releasedDay=(year,now=new Date())=>Math.max(0,Math.min(25,Math.floor((now.getTime()+9*3600000-Date.UTC(year,11,1))/86400000)+1));

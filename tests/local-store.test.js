@@ -56,3 +56,12 @@ test('storage disabled, quota failure and corrupt data are visible and never ove
  storage.setItem=()=>{throw Error('quota')};await assert.rejects(api(`/books/${b.id}`,{method:'PATCH',body:{version:b.version,from:'변경',to:'너'}}),/저장 공간/);assert.equal(storage.getItem(BOOKS_KEY),before);
  storage.map.set(BOOKS_KEY,'not JSON');await assert.rejects(api('/books'),/읽지 못/);assert.equal(storage.getItem(BOOKS_KEY),'not JSON');
 });
+
+test('compact links omit default text, preserve edits, and keep original full-text links readable',async()=>{
+ const b={id:'12345678-1234-1234-1234-123456789012',year:2026,from:'보내는 사람',to:'받는 사람',gifts:draw()};
+ const token=await encodeGift(b);assert.ok(token.length<450,`Expected compact recommendations, got ${token.length}`);
+ const decoded=await decodeGift(token);assert.deepEqual(decoded.gifts,b.gifts.map(g=>[g.id,g.type,g.title,g.note]));
+ const legacy='z.'+gzipSync(JSON.stringify(decoded)).toString('base64url');assert.deepEqual(await decodeGift(legacy),decoded);
+ b.gifts[0].title='새로 적은 쿠폰 🤍';b.gifts[1].note='';b.gifts[2].type='letter';b.gifts[2].note='직접 쓴 편지\n두 번째 줄';
+ const edited=await decodeGift(await encodeGift(b));assert.equal(edited.gifts[0][2],b.gifts[0].title);assert.equal(edited.gifts[0][3],b.gifts[0].note);assert.equal(edited.gifts[1][3],'');assert.equal(edited.gifts[2][3],b.gifts[2].note);
+});

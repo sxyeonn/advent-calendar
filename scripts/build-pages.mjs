@@ -2,7 +2,7 @@ import {mkdir,copyFile,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
-export const publicFiles=['index.html','app.js','local-store.js','share-codec.js','coupons.js','style.css','service.css','og.png','.nojekyll',
+export const publicFiles=['index.html','app.js','local-store.js','share-codec.js','share-catalog-v1.js','coupons.js','style.css','service.css','og.png','.nojekyll',
   'assets/Gaegu-Regular.ttf','assets/Gaegu-Bold.ttf','assets/Gaegu-OFL.txt','assets/Caveat.ttf','assets/Caveat-OFL.txt',
   'assets/coupon-base.svg','assets/coupon-blank.svg','assets/gift-door.svg'];
 const root=fileURLToPath(new URL('../',import.meta.url));
