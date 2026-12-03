@@ -7,15 +7,16 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import {COUPON_POOL,COUPON_GROUPS} from '../coupons.js';
 import {createLocalAPI} from '../local-store.js';
+import {encodeGift} from '../share-codec.js';
 
 function client({initial='https://sxyeonn.github.io/advent-calendar/',saved=new Map(),clock=()=>new Date('2026-12-01T15:00:00Z')}={}){
  const handlers={},storage=new Map(),elements=new Map(),download=[];
  const classes={add(){},remove(){}};
- function el(){return {textContent:'',innerHTML:'',hidden:false,classList:classes,focus(){},setAttribute(){},removeAttribute(){},showModal(){this.open=true},close(){this.open=false},querySelector(){return el()},click(){download.push({href:this.href,name:this.download})}}}
+ function el(){return {textContent:'',innerHTML:'',hidden:false,isConnected:true,classList:classes,focus(){},select(){},setAttribute(){},removeAttribute(){},showModal(){this.open=true},close(){this.open=false},querySelector(){return el()},click(){download.push({href:this.href,name:this.download})}}}
  const app=el();app.addEventListener=(name,fn)=>handlers[name]=fn;
  const location=new URL(initial);
  const document={hidden:false,head:{append(){}},fonts:{load:()=>Promise.resolve()},addEventListener(){},querySelector(s){if(s==='#app')return app;if(s==='#tree')return null;if(s==='h1')return el();if(s.startsWith('#')){if(!elements.has(s))elements.set(s,el());return elements.get(s)}return null},querySelectorAll:()=>[],createElement(tag){const x=el();if(tag==='canvas'){x.getContext=()=>({scale(){},drawImage(){},fillText(){},save(){},restore(){},translate(){},rotate(){},measureText:s=>({width:s.length*20})});x.toBlob=fn=>fn(new Blob(['test-canvas-output'],{type:'image/png'}))}return x}};
- const ctx=vm.createContext({COUPON_POOL,COUPON_GROUPS,createLocalAPI:options=>createLocalAPI({...options,now:clock}),location,document,fetch(){throw Error('Unexpected network request')},crypto:webcrypto,Blob,URL,Image:class{async decode(){}},matchMedia:()=>({matches:true}),navigator:{clipboard:{writeText:async value=>{ctx.clipboard=value}}},localStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},history:{pushState(a,b,h){location.hash=h},replaceState(a,b,url){location.href=new URL(url,location.href).href}},window:{scrollTo(){},addEventListener(){}},setTimeout(fn,n){const id=setTimeout(fn,n);id.unref();return id},clearTimeout,setInterval(){return 0},console,FormData:class{constructor(form){this.values=form.values}get(k){return this.values[k]}}});
+ const ctx=vm.createContext({COUPON_POOL,COUPON_GROUPS,encodeGift,createLocalAPI:options=>createLocalAPI({...options,now:clock}),location,document,fetch(){throw Error('Unexpected network request')},crypto:webcrypto,Blob,URL,Image:class{async decode(){}},matchMedia:()=>({matches:true}),navigator:{clipboard:{writeText:async value=>{ctx.clipboard=value}}},localStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},history:{pushState(a,b,h){location.hash=h},replaceState(a,b,url){location.href=new URL(url,location.href).href}},window:{scrollTo(){},addEventListener(){}},setTimeout(fn,n){const id=setTimeout(fn,n);id.unref();return id},clearTimeout,setInterval(){return 0},console,FormData:class{constructor(form){this.values=form.values}get(k){return this.values[k]}}});
  let source=readFileSync(new URL('../app.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace(/boot\(\);\s*$/,'globalThis.ready=boot();');
  source+='\nglobalThis.inspect=()=>({route,day,data,shareInfo,dirty:dirty.size,saveError});';
  vm.runInContext(source,ctx);
@@ -31,8 +32,8 @@ test('Pages client: create, edit, reload, share to isolated browser, unlock, dow
  await sender.click({type:'letter'});sender.input('coupon-title','우리의 작은 편지');sender.input('coupon-note','한글 편지 🤍\n다음 줄도 그대로.');await sender.submit('edit-form');assert.equal(sender.state().dirty,0);
  const reload=client({saved:sender.saved,initial:'https://sxyeonn.github.io/advent-calendar/#/progress'});await reload.ready;
  assert.equal(reload.state().data.coupons[1].note,'한글 편지 🤍\n다음 줄도 그대로.');
- await reload.click({go:'share'});await reload.click({action:'review-finalize'});await reload.click({action:'finalize'});
- assert.equal(reload.state().data.status,'finalized');const link=reload.state().shareInfo.url;
+ assert.ok(reload.html().includes('data-action="send-gift"'));assert.ok(!reload.html().includes('선물 검토하기'));assert.ok(!reload.html().includes('받는 화면 미리보기'));assert.ok(!reload.html().includes('confirm-dialog'));
+ await reload.click({action:'send-gift'});assert.equal(reload.state().data.status,'draft');const link=reload.state().shareInfo.url;assert.equal(reload.ctx.clipboard,link);
  assert.ok(link.startsWith('https://sxyeonn.github.io/advent-calendar/#gift/'));assert.ok(!reload.html().includes('비활성화'));
  await reload.click({action:'copy'});assert.equal(reload.ctx.clipboard,link);
  const receiver=client({initial:link});await receiver.ready;assert.equal(receiver.state().route,'calendar',receiver.state().saveError);
@@ -54,4 +55,13 @@ test('invalid gift link shows recovery message instead of an endless loading scr
 test('render user text safely and keep header navigation working',async()=>{
  const sender=client();await sender.ready;await sender.click({action:'start'});await sender.submit('setup-form',{from:'<script>',to:'<img>'});
  assert.ok(sender.html().includes('&lt;img&gt;'));assert.ok(!sender.html().includes('<img>에게'));
+});
+
+test('send gift opens native sharing directly and cancellation stays on the workshop',async()=>{
+ const sender=client();await sender.ready;await sender.click({action:'start'});await sender.submit('setup-form',{from:'산타',to:'너'});
+ const shares=[];sender.ctx.navigator.share=async payload=>{shares.push(payload)};
+ await sender.click({action:'send-gift'});assert.equal(shares.length,1);assert.equal(shares[0].url,sender.state().shareInfo.url);assert.equal(sender.state().route,'progress');
+ assert.equal(sender.state().data.status,'draft');
+ sender.ctx.navigator.share=async()=>{throw Object.assign(new Error('cancel'),{name:'AbortError'})};await sender.click({action:'send-gift'});assert.equal(sender.state().route,'progress');
+ await sender.click({edit:'1'});sender.input('coupon-title','보낸 뒤에도 수정');await sender.submit('edit-form');assert.equal(sender.state().data.coupons[0].title,'보낸 뒤에도 수정');assert.notEqual(sender.state().shareInfo.url,shares[0].url);
 });
