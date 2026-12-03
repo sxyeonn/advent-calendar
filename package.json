@@ -1,0 +1,15 @@
+{
+  "name": "advent-calendar",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check app.js && node --check server/index.js && node --check server/store.js",
+    "analytics": "node --env-file-if-exists=.env scripts/analytics.mjs"
+  }
+}

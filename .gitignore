@@ -1,0 +1,24 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Private application data, photos and SQLite journals
+.data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Local work records
+worklog/
+
+# Dependencies, test output and machine files
+node_modules/
+test-results/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
